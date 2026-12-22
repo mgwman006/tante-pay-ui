@@ -199,7 +199,7 @@ export default function PaymentPage() {
       setTopUpOpen(false);
       notificationApi.success({
         message: "Simulated top-up completed",
-        description: "The virtual account balance was credited. No real money was collected.",
+        description: "Your Tante Wallet was credited. No real money was collected.",
       });
     }
     setToppingUp(false);
@@ -280,7 +280,7 @@ export default function PaymentPage() {
             <Card title="Choose how to pay" style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
               <Space direction="vertical" size="middle" style={{ width: "100%" }}>
                 <Card size="small" style={{ borderRadius: 10, borderColor: "#0F766E" }}>
-                  <Space><WalletOutlined /><Text strong>Virtual account</Text></Space>
+                  <Space><WalletOutlined /><Text strong>Tante Wallet</Text></Space>
                   <div style={{ marginTop: 14 }}>
                     {virtualAccount ? (
                       <Space direction="vertical" size="small" style={{ width: "100%" }}>
@@ -288,14 +288,14 @@ export default function PaymentPage() {
                           <Text type="secondary">Available balance</Text>
                           <Text strong>{formatAmount(virtualAccount.balance, virtualAccount.currency)}</Text>
                         </Flex>
-                        {!virtualAccount.active && <Alert type="error" showIcon message="Virtual account is inactive" />}
+                        {!virtualAccount.active && <Alert type="error" showIcon message="Tante Wallet is inactive" />}
                         {virtualAccount.active && !sameCurrency && (
-                          <Alert type="warning" showIcon message="Virtual account currency does not match the payment currency" />
+                          <Alert type="warning" showIcon message="Tante Wallet currency does not match the payment currency" />
                         )}
                         {virtualAccount.active && sameCurrency && virtualAccount.balance < intent.amount && (
                           <>
-                            <Alert type="warning" showIcon message="Insufficient virtual account balance"
-                              description="Top up your virtual account before paying." />
+                            <Alert type="warning" showIcon message="Insufficient wallet balance"
+                              description="Add funds to your Tante Wallet before paying." />
                             <Button disabled={submitting || needsRefresh} onClick={() => {
                               if (!pendingTopUp) {
                                 setTopUpAmount(Math.ceil((intent.amount - virtualAccount.balance) * 100) / 100);
@@ -312,15 +312,15 @@ export default function PaymentPage() {
                       </Space>
                     ) : accountNotFound ? (
                       <Space direction="vertical" size="small" style={{ width: "100%" }}>
-                        <Alert type="info" showIcon message="No virtual account found"
-                          description="Create a virtual account to use it for this payment." />
+                        <Alert type="info" showIcon message="No Tante Wallet found"
+                          description="Set up your Tante Wallet to use it for this payment." />
                         <Button type="primary" loading={creatingAccount} onClick={handleCreateAccount}>
-                          Create virtual account
+                          Set up Tante Wallet
                         </Button>
                       </Space>
                     ) : (
-                      <Alert type="warning" showIcon message="Virtual account unavailable"
-                        description="Could not load your virtual account. Refresh to try again." />
+                      <Alert type="warning" showIcon message="Tante Wallet unavailable"
+                        description="Could not load your Tante Wallet. Refresh to try again." />
                     )}
                   </div>
                 </Card>

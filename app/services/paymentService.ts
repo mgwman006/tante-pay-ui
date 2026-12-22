@@ -51,7 +51,7 @@ export const getVirtualAccount = async (
     if (axios.isAxiosError(error) && error.response?.status === 404) {
       return { status: "not_found" };
     }
-    notifyError(notificationApi, error, "Unable to load virtual account");
+    notifyError(notificationApi, error, "Unable to load Tante Wallet");
     return { status: "error" };
   }
 };
@@ -63,7 +63,7 @@ export const createVirtualAccount = async (
   try {
     return await paymentApi.createVirtualAccount(userAccountId);
   } catch (error) {
-    notifyError(notificationApi, error, "Unable to create virtual account");
+    notifyError(notificationApi, error, "Unable to set up Tante Wallet");
     return null;
   }
 };
@@ -88,7 +88,7 @@ export const payWithVirtualAccount = async (
   try {
     return await paymentApi.payWithVirtualAccount(serviceReferenceNumber);
   } catch (error) {
-    notifyError(notificationApi, error, "Virtual account payment failed");
+    notifyError(notificationApi, error, "Tante Wallet payment failed");
     return null;
   }
 };
