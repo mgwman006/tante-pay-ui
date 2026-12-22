@@ -43,6 +43,37 @@ export interface PaymentPartnerDTO {
   partnerType: string;
 }
 
+export enum PaymentProvider {
+  VIRTUAL_ACCOUNT = "VIRTUAL_ACCOUNT",
+  MPESA = "MPESA",
+  TIGOPESA = "TIGOPESA",
+  AIRTEL_MONEY = "AIRTEL_MONEY",
+  CARD = "CARD",
+  MANUAL = "MANUAL",
+  AZAM_PAY = "AZAM_PAY",
+}
+
+export enum PaymentTransactionStatus {
+  PENDING = "PENDING",
+  SUCCESSFUL = "SUCCESSFUL",
+  FAILED = "FAILED",
+  REFUNDED = "REFUNDED",
+  PROCESSING = "PROCESSING",
+  CANCELLED = "CANCELLED",
+}
+
+export interface PaymentTransactionDetailsDTO {
+  id: number;
+  paymentIntentId: number;
+  amount: number;
+  externalTransactionId: string | null;
+  provider: PaymentProvider;
+  status: PaymentTransactionStatus;
+  initiatedAt: string;
+  processedAt: string | null;
+  failureReason: string | null;
+}
+
 export interface VirtualAccountDetailsDTO {
   id: number;
   userId: number;

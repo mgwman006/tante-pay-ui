@@ -20,6 +20,7 @@ import {
   PaymentIntentDetailsDTO,
   PaymentIntentStatus,
   PaymentPartnerDTO,
+  PaymentTransactionStatus,
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
 } from "../models/payment";
@@ -164,16 +165,22 @@ export default function PaymentPage() {
       return;
     }
     setSubmitting(true);
-    const updated = await payWithVirtualAccount(reference, notificationApi);
-    if (updated) {
-      setIntent(updated);
-      if (!isPaid(updated)) {
-        setNeedsRefresh(true);
-        notificationApi.warning({
-          message: "Payment status not confirmed",
-          description: "Refresh the payment status before attempting another payment.",
-        });
-      }
+    const transaction = await payWithVirtualAccount(reference, notificationApi);
+    if (transaction?.status === PaymentTransactionStatus.SUCCESSFUL) {
+      notificationApi.success({
+        message: "Payment completed",
+        description: `Transaction ${transaction.externalTransactionId ?? transaction.id} was successful.`,
+      });
+      setNeedsRefresh(false);
+      refresh();
+    } else if (transaction) {
+      setNeedsRefresh(true);
+      const failed = transaction.status === PaymentTransactionStatus.FAILED;
+      notificationApi[failed ? "error" : "warning"]({
+        message: failed ? "Payment failed" : "Payment status not confirmed",
+        description: transaction.failureReason ??
+          (failed ? "The wallet payment could not be completed." : "Refresh the payment status before attempting another payment."),
+      });
     } else {
       setNeedsRefresh(true);
     }

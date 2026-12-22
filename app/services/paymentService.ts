@@ -4,6 +4,7 @@ import { paymentApi } from "../api/api";
 import {
   PaymentIntentDetailsDTO,
   PaymentPartnerDTO,
+  PaymentTransactionDetailsDTO,
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
 } from "../models/payment";
@@ -96,7 +97,7 @@ export const topUpVirtualAccount = async (
 export const payWithVirtualAccount = async (
   serviceReferenceNumber: string,
   notificationApi: NotificationInstance,
-): Promise<PaymentIntentDetailsDTO | null> => {
+): Promise<PaymentTransactionDetailsDTO | null> => {
   try {
     return await paymentApi.payWithVirtualAccount(serviceReferenceNumber);
   } catch (error) {

@@ -3,6 +3,7 @@ import {
   ApiResponse,
   PaymentIntentDetailsDTO,
   PaymentPartnerDTO,
+  PaymentTransactionDetailsDTO,
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
 } from "../models/payment";
@@ -66,8 +67,10 @@ export const paymentApi = {
   },
 
   payWithVirtualAccount: async (serviceReferenceNumber: string) => {
-    const res = await apiClient.post<ApiResponse<PaymentIntentDetailsDTO>>(
-      `/payments/intents/${encodeURIComponent(serviceReferenceNumber)}/pay/virtual-account`,
+    const res = await apiClient.post<ApiResponse<PaymentTransactionDetailsDTO>>(
+      `/api/v1/payment/transactions/virtual-account/pay/${encodeURIComponent(serviceReferenceNumber)}`,
+      undefined,
+      { baseURL: apiUrl },
     );
     return handleResponse(res.data);
   },
