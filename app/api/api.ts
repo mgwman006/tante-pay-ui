@@ -2,6 +2,7 @@ import axios from "axios";
 import {
   ApiResponse,
   PaymentIntentDetailsDTO,
+  PaymentPartnerDTO,
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
 } from "../models/payment";
@@ -28,6 +29,18 @@ export const paymentApi = {
       `/payments/intents/${encodeURIComponent(serviceReferenceNumber)}`,
     );
     return handleResponse(res.data);
+  },
+
+  getPaymentPartners: async () => {
+    const res = await apiClient.get<ApiResponse<PaymentPartnerDTO[]>>(
+      "/api/v1/payment/transactions/partners",
+      { baseURL: apiUrl },
+    );
+    const partners = handleResponse(res.data);
+    if (!Array.isArray(partners)) {
+      throw new TypeError("Invalid payment partners response");
+    }
+    return partners;
   },
 
   getVirtualAccount: async (userAccountId: number) => {
