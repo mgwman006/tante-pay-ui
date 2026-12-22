@@ -31,7 +31,6 @@ import {
 } from "../services/paymentService";
 
 const { Title, Text } = Typography;
-const simulatedTopUpEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_SIMULATED_TOP_UP === "true";
 
 const formatAmount = (amount: number, currency: string) =>
   new Intl.NumberFormat("en-TZ", {
@@ -167,7 +166,7 @@ export default function PaymentPage() {
   };
 
   const handleTopUp = async () => {
-    if (!simulatedTopUpEnabled || !intent || !virtualAccount || !reference || toppingUp) return;
+    if (!intent || !virtualAccount || !reference || toppingUp) return;
     if (parseUtcDate(intent.expiresAt).getTime() <= Date.now()) {
       notificationApi.warning({
         message: "Payment expired",
@@ -336,23 +335,17 @@ export default function PaymentPage() {
                 title="Load funds"
                 open={topUpOpen}
                 onCancel={() => setTopUpOpen(false)}
-                closable={!toppingUp}
-                maskClosable={!toppingUp}
-                keyboard={!toppingUp}
-                footer={simulatedTopUpEnabled ? [
+               // keyboard={!toppingUp}
+                footer={ [
                   <Button key="cancel" disabled={toppingUp} onClick={() => setTopUpOpen(false)}>Cancel</Button>,
                   <Button key="confirm" type="primary" loading={toppingUp} onClick={handleTopUp}>
-                    {pendingTopUp ? "Retry simulated top-up" : "Simulate top-up"}
+                    {pendingTopUp ? "Retry top-up" : "Top-up"}
                   </Button>,
-                ] : [
-                  <Button key="close" onClick={() => setTopUpOpen(false)}>Close</Button>,
                 ]}
               >
-                {simulatedTopUpEnabled ? (
+                
                   <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-                    <Alert type="warning" showIcon message="Development-only simulated top-up"
-                      description="This directly credits the account; no real money is collected." />
-                    <label htmlFor="top-up-amount">Top-up amount ({virtualAccount?.currency})</label>
+                    
                     <InputNumber id="top-up-amount" min={0.01} max={9999999999.99}
                       precision={2} value={topUpAmount} disabled={toppingUp || !!pendingTopUp}
                       onChange={setTopUpAmount} style={{ width: "100%" }} />
@@ -361,10 +354,7 @@ export default function PaymentPage() {
                         description="A retry uses the same transaction reference. Check the balance before retrying." />
                     )}
                   </Space>
-                ) : (
-                  <Alert type="info" showIcon message="Loading funds is not available"
-                    description="A payment provider is needed to collect funds. You can refresh your balance after funding your account through another service." />
-                )}
+               
               </Modal>
             </Card>
           )}

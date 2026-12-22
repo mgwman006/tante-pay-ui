@@ -1,5 +1,21 @@
 # Tante Pay UI
 
+## Environment configuration
+
+Copy `.env.example` to `.env` and adjust the values for your environment:
+
+```bash
+cp .env.example .env
+```
+
+- `VITE_TANTE_PAY_API_URL`: backend base URL, without `/v1`. Defaults to
+  `http://localhost:8085`.
+- `VITE_ENABLE_SIMULATED_TOP_UP`: set to `true` to enable simulated top-ups in
+  development. Disabled by default.
+
+Restart the development server after changing these values. Vite exposes
+`VITE_` variables to the browser, so do not put secrets in them.
+
 ## Development-only simulated top-ups
 
 To enable the simulated top-up control during local development, set

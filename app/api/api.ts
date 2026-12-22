@@ -32,14 +32,14 @@ export const paymentApi = {
 
   getVirtualAccount: async (userAccountId: number) => {
     const res = await apiClient.get<ApiResponse<VirtualAccountDetailsDTO>>(
-      `/virtual-accounts/${userAccountId}`,
+      `/virtual-accounts/user/${userAccountId}`,
     );
     return handleResponse(res.data);
   },
 
   createVirtualAccount: async (userAccountId: number) => {
     const res = await apiClient.post<ApiResponse<VirtualAccountDetailsDTO>>(
-      `/virtual-accounts/${userAccountId}`,
+      `/virtual-accounts/user/${userAccountId}`,
     );
     return handleResponse(res.data);
   },
