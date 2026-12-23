@@ -2,6 +2,7 @@ import axios from "axios";
 import { NotificationInstance } from "antd/es/notification/interface";
 import { paymentApi } from "../api/api";
 import {
+  InitiatePaymentDTO,
   PaymentIntentDetailsDTO,
   PaymentTransactionDetailsDTO,
   VirtualAccountDetailsDTO,
@@ -34,6 +35,42 @@ export const getPaymentIntent = async (
   } catch (error) {
     notifyError(notificationApi, error, "Unable to load payment details");
     return null;
+  }
+};
+
+export const initiateProviderPayment = async (
+  request: InitiatePaymentDTO,
+  notificationApi: NotificationInstance,
+): Promise<PaymentTransactionDetailsDTO | null> => {
+  try {
+    return await paymentApi.initiatePayment(request);
+  } catch (error) {
+    notifyError(notificationApi, error, "Unable to initiate Airtel Money payment");
+    return null;
+  }
+};
+
+export const getAirtelPaymentTransaction = async (
+  transactionId: number,
+  notificationApi: NotificationInstance,
+): Promise<PaymentTransactionDetailsDTO | null> => {
+  try {
+    return await paymentApi.getPaymentTransaction(transactionId);
+  } catch (error) {
+    notifyError(notificationApi, error, "Unable to check Airtel Money payment");
+    return null;
+  }
+};
+
+export const getPaymentTransactionsByIntent = async (
+  paymentIntentId: number,
+  notificationApi: NotificationInstance,
+): Promise<PaymentTransactionDetailsDTO[]> => {
+  try {
+    return await paymentApi.getPaymentTransactionsByIntent(paymentIntentId);
+  } catch (error) {
+    notifyError(notificationApi, error, "Unable to recover payment status");
+    return [];
   }
 };
 
