@@ -7,6 +7,7 @@ export interface ApiResponse<T> {
 
 export enum PaymentIntentStatus {
   PENDING = "PENDING",
+  SENT = "SENT",
   PAID = "PAID",
   REFUNDED = "REFUNDED",
   EXPIRED = "EXPIRED",
