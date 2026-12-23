@@ -6,6 +6,7 @@ import {
   Card,
   Descriptions,
   Flex,
+  Input,
   InputNumber,
   Modal,
   Result,
@@ -19,6 +20,7 @@ import { ReloadOutlined, WalletOutlined } from "@ant-design/icons";
 import {
   PaymentIntentDetailsDTO,
   PaymentIntentStatus,
+  PaymentProviderType,
   PaymentTransactionStatus,
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
@@ -26,8 +28,11 @@ import {
 import { paymentProviders } from "../models/paymentProviders";
 import {
   createVirtualAccount,
+  getAirtelPaymentTransaction,
   getPaymentIntent,
+  getPaymentTransactionsByIntent,
   getVirtualAccount,
+  initiateProviderPayment,
   payWithVirtualAccount,
   topUpVirtualAccount,
 } from "../services/paymentService";
@@ -86,6 +91,11 @@ export default function PaymentPage() {
   const [topUpAmount, setTopUpAmount] = useState<number | null>(null);
   const [pendingTopUp, setPendingTopUp] = useState<VirtualAccountTopUpDTO | null>(null);
   const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [airtelPhone, setAirtelPhone] = useState("");
+  const [airtelSubmitting, setAirtelSubmitting] = useState(false);
+  const [airtelTransactionId, setAirtelTransactionId] = useState<number | null>(null);
+  const [airtelPollCount, setAirtelPollCount] = useState(0);
+  const [selectedProvider, setSelectedProvider] = useState<PaymentProviderType | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
 
   const refresh = useCallback(() => setReloadCount((count) => count + 1), []);
@@ -107,6 +117,16 @@ export default function PaymentPage() {
       if (cancelled) return;
       setIntent(loadedIntent);
       if (loadedIntent && loadedIntent.status === PaymentIntentStatus.PENDING && !isPaid(loadedIntent)) {
+        const transactions = await getPaymentTransactionsByIntent(loadedIntent.id, notificationApi);
+        const unresolved = transactions.find((transaction) =>
+          transaction.status === PaymentTransactionStatus.PENDING ||
+          transaction.status === PaymentTransactionStatus.PROCESSING,
+        );
+        if (unresolved) {
+          setAirtelTransactionId(unresolved.id);
+          setAirtelPollCount(0);
+        }
+
         const result = await getVirtualAccount(loadedIntent.userAccountId, notificationApi);
         if (cancelled) return;
         if (result.status === "available") setVirtualAccount(result.account);
@@ -123,10 +143,62 @@ export default function PaymentPage() {
   }, [reference, notificationApi, reloadCount]);
 
   useEffect(() => {
+    setAirtelPhone("");
+    setAirtelSubmitting(false);
+    setAirtelTransactionId(null);
+    setAirtelPollCount(0);
+    setSelectedProvider(null);
+  }, [reference]);
+
+  useEffect(() => {
     setTopUpAmount(null);
     setPendingTopUp(null);
     setTopUpOpen(false);
   }, [reference]);
+
+  useEffect(() => {
+    if (!airtelTransactionId) return;
+
+    let cancelled = false;
+    const poll = async () => {
+      if (airtelPollCount >= 30) {
+        notificationApi.warning({
+          message: "Airtel Money payment is still pending",
+          description: "Check the payment status again later. Do not retry until the status is confirmed.",
+        });
+        return;
+      }
+
+      const transaction = await getAirtelPaymentTransaction(airtelTransactionId, notificationApi);
+      if (cancelled) return;
+
+      if (transaction?.status === PaymentTransactionStatus.SUCCESSFUL) {
+        setAirtelTransactionId(null);
+        setAirtelPollCount(0);
+        notificationApi.success({
+          message: "Payment completed",
+          description: `Airtel Money transaction ${transaction.externalTransactionId ?? transaction.id} was successful.`,
+        });
+        refresh();
+      } else if (transaction?.status === PaymentTransactionStatus.FAILED) {
+        setAirtelTransactionId(null);
+        setAirtelPollCount(0);
+        notificationApi.error({
+          message: "Airtel Money payment failed",
+          description: transaction.failureReason ?? "The payment could not be completed.",
+        });
+      } else if (transaction?.status === PaymentTransactionStatus.PENDING ||
+        transaction?.status === PaymentTransactionStatus.PROCESSING) {
+        setAirtelPollCount((count) => count + 1);
+      }
+    };
+
+    const timer = window.setTimeout(() => void poll(), airtelPollCount === 0 ? 500 : 4000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [airtelTransactionId, airtelPollCount, notificationApi, refresh]);
 
   const handleCreateAccount = async () => {
     if (!intent || !reference || creatingAccount) return;
@@ -140,6 +212,40 @@ export default function PaymentPage() {
     setCreatingAccount(false);
   };
 
+  const handleAirtelPay = async (provider: PaymentProviderType) => {
+    if (!intent || !reference || airtelSubmitting || airtelTransactionId) return;
+
+    const normalizedPhone = airtelPhone.trim().replace(/\s|-|_/g, "");
+    if (!/^255\d{9}$/.test(normalizedPhone) && !/^0\d{9}$/.test(normalizedPhone)) {
+      notificationApi.warning({
+        message: "Enter a valid Airtel Money number",
+        description: "Use a Tanzanian number such as 255700123456 or 0700123456.",
+      });
+      return;
+    }
+
+    const accountNumber = normalizedPhone.startsWith("0")
+      ? `255${normalizedPhone.slice(1)}`
+      : normalizedPhone;
+
+    setAirtelSubmitting(true);
+    setSelectedProvider(provider);
+    const transaction = await initiateProviderPayment({
+      intentId: intent.id,
+      accountNumber,
+      provider,
+    }, notificationApi);
+    setAirtelSubmitting(false);
+
+    if (transaction) {
+      setAirtelTransactionId(transaction.id);
+      setAirtelPollCount(0);
+      notificationApi.info({
+        message: "Airtel Money request sent",
+        description: "Approve the payment prompt on your phone. Do not submit again while it is pending.",
+      });
+    }
+  };
   const handlePay = async () => {
     if (!reference || !intent || submitting || needsRefresh) return;
     if (parseUtcDate(intent.expiresAt).getTime() <= Date.now()) {
@@ -333,17 +439,57 @@ export default function PaymentPage() {
                   </div>
                 </Card>
                 {paymentProviders.map((provider) => (
-                  <Card key={provider.id} size="small" style={{ borderRadius: 10 }}>
-                    <Flex justify="space-between" align="center" gap={12}>
-                      <Space>
-                        {provider.logoUrl && (
-                          <img src={provider.logoUrl} alt="" width={36} height={36} style={{ objectFit: "contain" }} />
-                        )}
-                        <Text strong>{provider.providerName}</Text>
+                  provider.provider === PaymentProviderType.AIRTEL_MONEY ? (
+                    <Card
+                      key={provider.id}
+                      size="small"
+                      hoverable
+                      onClick={() => setSelectedProvider(provider.provider)}
+                      style={{
+                        borderRadius: 10,
+                        borderColor: selectedProvider === provider.provider ? "#0F766E" : "#e2e8f0",
+                      }}
+                    >
+                      <Flex justify="space-between" align="center" wrap gap={12}>
+                        <Space>
+                          {provider.logoUrl && (
+                            <img src={provider.logoUrl} alt="" width={36} height={36} style={{ objectFit: "contain" }} />
+                          )}
+                          <Text strong>{provider.providerName}</Text>
+                        </Space>
+                        {airtelTransactionId && <Tag color="processing">Payment pending</Tag>}
+                      </Flex>
+                      <Space direction="vertical" size="small" style={{ width: "100%", marginTop: 14 }}>
+                        <Input
+                          aria-label="Airtel Money phone number"
+                          placeholder="Airtel Money number"
+                          value={airtelPhone}
+                          disabled={airtelSubmitting || Boolean(airtelTransactionId)}
+                          onChange={(event) => setAirtelPhone(event.target.value)}
+                        />
+                        <Button
+                          type="primary"
+                          loading={airtelSubmitting}
+                          disabled={selectedProvider !== provider.provider || airtelSubmitting || Boolean(airtelTransactionId) || toppingUp}
+                          onClick={() => void handleAirtelPay(provider.provider)}
+                        >
+                          Pay {formatAmount(intent.amount, intent.currency)} with Airtel Money
+                        </Button>
                       </Space>
-                      <Tag>Coming soon</Tag>
-                    </Flex>
-                  </Card>
+                    </Card>
+                  ) : (
+                    <Card key={provider.id} size="small" style={{ borderRadius: 10 }}>
+                      <Flex justify="space-between" align="center" gap={12}>
+                        <Space>
+                          {provider.logoUrl && (
+                            <img src={provider.logoUrl} alt="" width={36} height={36} style={{ objectFit: "contain" }} />
+                          )}
+                          <Text strong>{provider.providerName}</Text>
+                        </Space>
+                        <Tag>Coming soon</Tag>
+                      </Flex>
+                    </Card>
+                  )
                 ))}
                 {needsRefresh && (
                   <Alert type="warning" showIcon message="Check payment status before trying again"

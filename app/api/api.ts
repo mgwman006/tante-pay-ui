@@ -33,28 +33,28 @@ export const paymentApi = {
   },
 
   initiatePayment: async (request: InitiatePaymentDTO) => {
-    const res = await apiClient.post<PaymentTransactionDetailsDTO>(
+    const res = await apiClient.post<ApiResponse<PaymentTransactionDetailsDTO>>(
       "/api/v1/payment/transactions/initiate",
       request,
       { baseURL: apiUrl },
     );
-    return res.data;
+    return handleResponse(res.data);
   },
 
   getPaymentTransaction: async (transactionId: number) => {
-    const res = await apiClient.get<PaymentTransactionDetailsDTO>(
+    const res = await apiClient.get<ApiResponse<PaymentTransactionDetailsDTO>>(
       `/api/v1/payment/transactions/${transactionId}`,
       { baseURL: apiUrl },
     );
-    return res.data;
+    return handleResponse(res.data);
   },
 
   getPaymentTransactionsByIntent: async (paymentIntentId: number) => {
-    const res = await apiClient.get<PaymentTransactionDetailsDTO[]>(
+    const res = await apiClient.get<ApiResponse<PaymentTransactionDetailsDTO[]>>(
       `/api/v1/payment/transactions/intent/${paymentIntentId}`,
       { baseURL: apiUrl },
     );
-    return res.data;
+    return handleResponse(res.data);
   },
 
   getVirtualAccount: async (userAccountId: number) => {
