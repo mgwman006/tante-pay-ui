@@ -28,29 +28,15 @@ export interface PaymentIntentDetailsDTO {
   refundedAt: string | null;
 }
 
-export interface PaymentPartnerDTO {
-  id: string;
-  logoUrl: string;
-  partnerName: string;
-  provider: number;
-  vendorName: string;
-  paymentVendorId: string;
-  paymentPartnerId: string;
-  paymentAcknowledgmentRoute: string;
-  currency: string;
-  status: string;
-  vendorType: string;
-  partnerType: string;
-}
-
-export enum PaymentProvider {
-  VIRTUAL_ACCOUNT = "VIRTUAL_ACCOUNT",
-  MPESA = "MPESA",
-  TIGOPESA = "TIGOPESA",
-  AIRTEL_MONEY = "AIRTEL_MONEY",
-  CARD = "CARD",
-  MANUAL = "MANUAL",
-  AZAM_PAY = "AZAM_PAY",
+export enum PaymentProviderType {
+  VIRTUAL_ACCOUNT,
+  M_PESA,
+  TIGO_PESA,
+  AIRTEL_MONEY,
+  CARD,
+  MANUAL,
+  AZAM_PESA,
+  HALO_PESA,
 }
 
 export enum PaymentTransactionStatus {
@@ -67,7 +53,7 @@ export interface PaymentTransactionDetailsDTO {
   paymentIntentId: number;
   amount: number;
   externalTransactionId: string | null;
-  provider: PaymentProvider;
+  provider: PaymentProviderType;
   status: PaymentTransactionStatus;
   initiatedAt: string;
   processedAt: string | null;

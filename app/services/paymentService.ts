@@ -3,7 +3,6 @@ import { NotificationInstance } from "antd/es/notification/interface";
 import { paymentApi } from "../api/api";
 import {
   PaymentIntentDetailsDTO,
-  PaymentPartnerDTO,
   PaymentTransactionDetailsDTO,
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
@@ -34,17 +33,6 @@ export const getPaymentIntent = async (
     return await paymentApi.getIntent(serviceReferenceNumber);
   } catch (error) {
     notifyError(notificationApi, error, "Unable to load payment details");
-    return null;
-  }
-};
-
-export const getPaymentPartners = async (
-  notificationApi: NotificationInstance,
-): Promise<PaymentPartnerDTO[] | null> => {
-  try {
-    return await paymentApi.getPaymentPartners();
-  } catch (error) {
-    notifyError(notificationApi, error, "Unable to load payment partners");
     return null;
   }
 };

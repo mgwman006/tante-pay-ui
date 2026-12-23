@@ -19,7 +19,6 @@ import { ReloadOutlined, WalletOutlined } from "@ant-design/icons";
 import {
   PaymentIntentDetailsDTO,
   PaymentIntentStatus,
-  PaymentPartnerDTO,
   PaymentTransactionStatus,
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
@@ -27,7 +26,6 @@ import {
 import {
   createVirtualAccount,
   getPaymentIntent,
-  getPaymentPartners,
   getVirtualAccount,
   payWithVirtualAccount,
   topUpVirtualAccount,
@@ -78,7 +76,6 @@ export default function PaymentPage() {
   const [notificationApi, contextHolder] = notification.useNotification();
   const [intent, setIntent] = useState<PaymentIntentDetailsDTO | null>(null);
   const [virtualAccount, setVirtualAccount] = useState<VirtualAccountDetailsDTO | null>(null);
-  const [partners, setPartners] = useState<PaymentPartnerDTO[] | null>(null);
   const [partnersLoading, setPartnersLoading] = useState(false);
   const [partnersError, setPartnersError] = useState(false);
   const [accountNotFound, setAccountNotFound] = useState(false);
@@ -98,7 +95,6 @@ export default function PaymentPage() {
     let cancelled = false;
     setIntent(null);
     setVirtualAccount(null);
-    setPartners(null);
     setPartnersLoading(false);
     setPartnersError(false);
     setAccountNotFound(false);
@@ -114,13 +110,7 @@ export default function PaymentPage() {
       if (cancelled) return;
       setIntent(loadedIntent);
       if (loadedIntent && loadedIntent.status === PaymentIntentStatus.PENDING && !isPaid(loadedIntent)) {
-        setPartnersLoading(true);
-        void getPaymentPartners(notificationApi).then((loadedPartners) => {
-          if (cancelled) return;
-          setPartners(loadedPartners);
-          setPartnersError(loadedPartners === null);
-          setPartnersLoading(false);
-        });
+
         const result = await getVirtualAccount(loadedIntent.userAccountId, notificationApi);
         if (cancelled) return;
         if (result.status === "available") setVirtualAccount(result.account);
