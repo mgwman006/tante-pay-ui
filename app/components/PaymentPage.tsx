@@ -23,6 +23,7 @@ import {
   VirtualAccountDetailsDTO,
   VirtualAccountTopUpDTO,
 } from "../models/payment";
+import { paymentProviders } from "../models/paymentProviders";
 import {
   createVirtualAccount,
   getPaymentIntent,
@@ -76,8 +77,6 @@ export default function PaymentPage() {
   const [notificationApi, contextHolder] = notification.useNotification();
   const [intent, setIntent] = useState<PaymentIntentDetailsDTO | null>(null);
   const [virtualAccount, setVirtualAccount] = useState<VirtualAccountDetailsDTO | null>(null);
-  const [partnersLoading, setPartnersLoading] = useState(false);
-  const [partnersError, setPartnersError] = useState(false);
   const [accountNotFound, setAccountNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -95,8 +94,6 @@ export default function PaymentPage() {
     let cancelled = false;
     setIntent(null);
     setVirtualAccount(null);
-    setPartnersLoading(false);
-    setPartnersError(false);
     setAccountNotFound(false);
     setLoading(true);
 
@@ -110,7 +107,6 @@ export default function PaymentPage() {
       if (cancelled) return;
       setIntent(loadedIntent);
       if (loadedIntent && loadedIntent.status === PaymentIntentStatus.PENDING && !isPaid(loadedIntent)) {
-
         const result = await getVirtualAccount(loadedIntent.userAccountId, notificationApi);
         if (cancelled) return;
         if (result.status === "available") setVirtualAccount(result.account);
@@ -336,19 +332,14 @@ export default function PaymentPage() {
                     )}
                   </div>
                 </Card>
-                {partnersLoading && <Spin tip="Loading payment partners..." />}
-                {partnersError && (
-                  <Alert type="warning" showIcon message="Payment partners unavailable"
-                    description="Refresh payment details to try again." />
-                )}
-                {partners?.map((partner) => (
-                  <Card key={partner.id} size="small" style={{ borderRadius: 10 }}>
+                {paymentProviders.map((provider) => (
+                  <Card key={provider.id} size="small" style={{ borderRadius: 10 }}>
                     <Flex justify="space-between" align="center" gap={12}>
                       <Space>
-                        {partner.logoUrl && (
-                          <img src={partner.logoUrl} alt="" width={36} height={36} style={{ objectFit: "contain" }} />
+                        {provider.logoUrl && (
+                          <img src={provider.logoUrl} alt="" width={36} height={36} style={{ objectFit: "contain" }} />
                         )}
-                        <Text strong>{partner.partnerName}</Text>
+                        <Text strong>{provider.providerName}</Text>
                       </Space>
                       <Tag>Coming soon</Tag>
                     </Flex>
@@ -357,9 +348,6 @@ export default function PaymentPage() {
                 {needsRefresh && (
                   <Alert type="warning" showIcon message="Check payment status before trying again"
                     description="The payment result could not be confirmed. Refresh the status to see whether it was completed." />
-                )}
-                {partners?.length === 0 && (
-                  <Alert type="info" showIcon message="No other payment partners are currently available" />
                 )}
                 <Button icon={<ReloadOutlined />} disabled={submitting || creatingAccount || toppingUp} onClick={refresh}>Refresh payment details</Button>
               </Space>
