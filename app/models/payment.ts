@@ -29,14 +29,14 @@ export interface PaymentIntentDetailsDTO {
 }
 
 export enum PaymentProviderType {
-  VIRTUAL_ACCOUNT,
-  M_PESA,
-  TIGO_PESA,
-  AIRTEL_MONEY,
-  CARD,
-  MANUAL,
-  AZAM_PESA,
-  HALO_PESA,
+  VIRTUAL_ACCOUNT = "VIRTUAL_ACCOUNT",
+  M_PESA = "M_PESA",
+  TIGO_PESA = "TIGO_PESA",
+  AIRTEL_MONEY = "AIRTEL_MONEY",
+  CARD = "CARD",
+  MANUAL = "MANUAL",
+  AZAM_PESA = "AZAM_PESA",
+  HALO_PESA = "HALO_PESA",
 }
 
 export enum PaymentTransactionStatus {
@@ -66,6 +66,12 @@ export interface VirtualAccountDetailsDTO {
   balance: number;
   currency: string;
   active: boolean;
+}
+
+export interface InitiatePaymentDTO {
+  intentId: number;
+  accountNumber: string;
+  provider: PaymentProviderType;
 }
 
 export interface VirtualAccountTopUpDTO {
