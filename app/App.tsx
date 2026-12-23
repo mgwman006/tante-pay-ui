@@ -1,6 +1,14 @@
 import { ConfigProvider } from "antd";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import routes from "./routes";
+import routes, { type AppRoute } from "./routes";
+
+function renderRoutes(routeConfigs: AppRoute[]) {
+  return routeConfigs.map(({ path, Component, children }) => (
+    <Route key={path} path={path} element={Component ? <Component /> : undefined}>
+      {children && renderRoutes(children)}
+    </Route>
+  ));
+}
 
 export default function App() {
   return (
@@ -19,9 +27,7 @@ export default function App() {
     >
       <BrowserRouter>
         <Routes>
-          {routes.map(({ path, Component }) => (
-            <Route key={path} path={path} element={<Component />} />
-          ))}
+          {renderRoutes(routes)}
         </Routes>
       </BrowserRouter>
     </ConfigProvider>
