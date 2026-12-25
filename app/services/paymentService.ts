@@ -6,7 +6,6 @@ import {
   PaymentIntentDetailsDTO,
   PaymentTransactionDetailsDTO,
   VirtualAccountDetailsDTO,
-  VirtualAccountTopUpDTO,
 } from "../models/payment";
 
 const notifyError = (
@@ -76,6 +75,7 @@ export const getPaymentTransactionsByIntent = async (
 
 export const getVirtualAccount = async (
   userAccountId: number,
+  token: string,
   notificationApi: NotificationInstance,
 ): Promise<
   | { status: "available"; account: VirtualAccountDetailsDTO }
@@ -83,7 +83,8 @@ export const getVirtualAccount = async (
   | { status: "error" }
 > => {
   try {
-    const account = await paymentApi.getVirtualAccount(userAccountId);
+    const account = await paymentApi.getVirtualAccount(userAccountId, token);
+    if (account.userAccountId !== userAccountId) throw new Error("Wallet does not match the signed-in account");
     return { status: "available", account };
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 404) {
@@ -96,35 +97,27 @@ export const getVirtualAccount = async (
 
 export const createVirtualAccount = async (
   userAccountId: number,
+  token: string,
   notificationApi: NotificationInstance,
 ): Promise<VirtualAccountDetailsDTO | null> => {
   try {
-    return await paymentApi.createVirtualAccount(userAccountId);
+    const account = await paymentApi.createVirtualAccount(userAccountId, token);
+    if (account.userAccountId !== userAccountId) throw new Error("Wallet does not match the signed-in account");
+    return account;
   } catch (error) {
     notifyError(notificationApi, error, "Unable to set up Tante Wallet");
     return null;
   }
 };
 
-export const topUpVirtualAccount = async (
-  userAccountId: number,
-  request: VirtualAccountTopUpDTO,
-  notificationApi: NotificationInstance,
-): Promise<VirtualAccountDetailsDTO | null> => {
-  try {
-    return await paymentApi.topUpVirtualAccount(userAccountId, request);
-  } catch (error) {
-    notifyError(notificationApi, error, "Unable to simulate top-up");
-    return null;
-  }
-};
-
 export const payWithVirtualAccount = async (
   serviceReferenceNumber: string,
+  virtualAccountId: number,
+  token: string,
   notificationApi: NotificationInstance,
 ): Promise<PaymentTransactionDetailsDTO | null> => {
   try {
-    return await paymentApi.payWithVirtualAccount(serviceReferenceNumber);
+    return await paymentApi.payWithVirtualAccount(serviceReferenceNumber, virtualAccountId, token);
   } catch (error) {
     notifyError(notificationApi, error, "Tante Wallet payment failed");
     return null;
