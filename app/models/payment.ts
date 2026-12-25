@@ -15,12 +15,11 @@ export enum PaymentIntentStatus {
 
 export interface PaymentIntentDetailsDTO {
   id: number;
-  userAccountId: number;
   service: string;
   serviceReferenceNumber: string;
   amount: number;
   currency: string;
-  statusCallbackUrl: string;
+  callbackUrl: string;
   paymentLink: string;
   status: PaymentIntentStatus;
   createdAt: string;
@@ -63,21 +62,15 @@ export interface PaymentTransactionDetailsDTO {
 
 export interface VirtualAccountDetailsDTO {
   id: number;
-  userId: number;
+  userAccountId: number;
   balance: number;
   currency: string;
   active: boolean;
+  accountType: string;
 }
 
 export interface InitiatePaymentDTO {
   intentId: number;
   accountNumber: string;
   provider: PaymentProviderType;
-}
-
-export interface VirtualAccountTopUpDTO {
-  amount: number;
-  type: "TOP_UP";
-  reference: string;
-  description: string;
 }

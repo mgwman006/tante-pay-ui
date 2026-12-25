@@ -5,7 +5,6 @@ import {
   PaymentTransactionDetailsDTO,
   InitiatePaymentDTO,
   VirtualAccountDetailsDTO,
-  VirtualAccountTopUpDTO,
 } from "../models/payment";
 
 const apiUrl = import.meta.env.VITE_TANTE_PAY_API_URL || "http://localhost:8085";
@@ -57,33 +56,28 @@ export const paymentApi = {
     return handleResponse(res.data);
   },
 
-  getVirtualAccount: async (userAccountId: number) => {
+  getVirtualAccount: async (userAccountId: number, token: string) => {
     const res = await apiClient.get<ApiResponse<VirtualAccountDetailsDTO>>(
       `/virtual-accounts/user/${userAccountId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
     );
     return handleResponse(res.data);
   },
 
-  createVirtualAccount: async (userAccountId: number) => {
+  createVirtualAccount: async (userAccountId: number, token: string) => {
     const res = await apiClient.post<ApiResponse<VirtualAccountDetailsDTO>>(
       `/virtual-accounts/user/${userAccountId}`,
+      undefined,
+      { headers: { Authorization: `Bearer ${token}` } },
     );
     return handleResponse(res.data);
   },
 
-  topUpVirtualAccount: async (userAccountId: number, request: VirtualAccountTopUpDTO) => {
-    const res = await apiClient.post<ApiResponse<VirtualAccountDetailsDTO>>(
-      `/virtual-accounts/${userAccountId}/top-up`,
-      request,
-    );
-    return handleResponse(res.data);
-  },
-
-  payWithVirtualAccount: async (serviceReferenceNumber: string) => {
+  payWithVirtualAccount: async (serviceReferenceNumber: string, virtualAccountId: number, token: string) => {
     const res = await apiClient.post<ApiResponse<PaymentTransactionDetailsDTO>>(
       `/api/v1/payment/transactions/virtual-account/pay/${encodeURIComponent(serviceReferenceNumber)}`,
       undefined,
-      { baseURL: apiUrl },
+      { baseURL: apiUrl, params: { virtualAccountId }, headers: { Authorization: `Bearer ${token}` } },
     );
     return handleResponse(res.data);
   },

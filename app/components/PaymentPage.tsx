@@ -7,8 +7,6 @@ import {
   Descriptions,
   Flex,
   Input,
-  InputNumber,
-  Modal,
   Result,
   Space,
   Spin,
@@ -23,7 +21,6 @@ import {
   PaymentProviderType,
   PaymentTransactionStatus,
   VirtualAccountDetailsDTO,
-  VirtualAccountTopUpDTO,
 } from "../models/payment";
 import { paymentProviders } from "../models/paymentProviders";
 import {
@@ -34,8 +31,13 @@ import {
   getVirtualAccount,
   initiateProviderPayment,
   payWithVirtualAccount,
-  topUpVirtualAccount,
 } from "../services/paymentService";
+import {
+  beginWalletSignIn,
+  clearWalletSession,
+  getWalletSession,
+  walletSignInError,
+} from "../services/walletAuth";
 
 const { Title, Text } = Typography;
 
@@ -83,13 +85,14 @@ export default function PaymentPage() {
   const [intent, setIntent] = useState<PaymentIntentDetailsDTO | null>(null);
   const [virtualAccount, setVirtualAccount] = useState<VirtualAccountDetailsDTO | null>(null);
   const [accountNotFound, setAccountNotFound] = useState(false);
+  const [walletSession, setWalletSession] = useState(getWalletSession);
+  const currentWalletSession = useRef(walletSession);
+  currentWalletSession.current = walletSession;
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [authError, setAuthError] = useState(walletSignInError);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
-  const [toppingUp, setToppingUp] = useState(false);
-  const [topUpOpen, setTopUpOpen] = useState(false);
-  const [topUpAmount, setTopUpAmount] = useState<number | null>(null);
-  const [pendingTopUp, setPendingTopUp] = useState<VirtualAccountTopUpDTO | null>(null);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [airtelPhone, setAirtelPhone] = useState("");
   const [airtelSubmitting, setAirtelSubmitting] = useState(false);
@@ -118,6 +121,7 @@ export default function PaymentPage() {
       setIntent(loadedIntent);
       if (loadedIntent && loadedIntent.status === PaymentIntentStatus.PENDING && !isPaid(loadedIntent)) {
         const transactions = await getPaymentTransactionsByIntent(loadedIntent.id, notificationApi);
+        if (cancelled) return;
         const unresolved = transactions.find((transaction) =>
           transaction.status === PaymentTransactionStatus.PENDING ||
           transaction.status === PaymentTransactionStatus.PROCESSING,
@@ -127,10 +131,6 @@ export default function PaymentPage() {
           setAirtelPollCount(0);
         }
 
-        const result = await getVirtualAccount(loadedIntent.userAccountId, notificationApi);
-        if (cancelled) return;
-        if (result.status === "available") setVirtualAccount(result.account);
-        setAccountNotFound(result.status === "not_found");
       }
       if (loadedIntent) setNeedsRefresh(false);
       setLoading(false);
@@ -151,10 +151,41 @@ export default function PaymentPage() {
   }, [reference]);
 
   useEffect(() => {
-    setTopUpAmount(null);
-    setPendingTopUp(null);
-    setTopUpOpen(false);
-  }, [reference]);
+    if (!walletSession) return;
+    let timer: number;
+    const expire = () => {
+      const remaining = walletSession.expiresAt - Date.now();
+      if (remaining > 0) {
+        timer = window.setTimeout(expire, Math.min(remaining, 2147483647));
+        return;
+      }
+      clearWalletSession();
+      currentWalletSession.current = null;
+      setWalletSession(null);
+      setAuthError("Your sign-in has expired. Please sign in again.");
+    };
+    timer = window.setTimeout(expire, Math.min(Math.max(walletSession.expiresAt - Date.now(), 0), 2147483647));
+    return () => window.clearTimeout(timer);
+  }, [walletSession]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setVirtualAccount(null);
+    setAccountNotFound(false);
+    if (!walletSession || !intent || isPaid(intent) ||
+        intent.status !== PaymentIntentStatus.PENDING) {
+      setWalletLoading(false);
+      return;
+    }
+    setWalletLoading(true);
+    void getVirtualAccount(walletSession.userAccountId, walletSession.token, notificationApi).then((result) => {
+      if (cancelled) return;
+      if (result.status === "available") setVirtualAccount(result.account);
+      setAccountNotFound(result.status === "not_found");
+      setWalletLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [walletSession, intent, notificationApi, reloadCount]);
 
   useEffect(() => {
     if (!airtelTransactionId) return;
@@ -201,11 +232,12 @@ export default function PaymentPage() {
   }, [airtelTransactionId, airtelPollCount, notificationApi, refresh]);
 
   const handleCreateAccount = async () => {
-    if (!intent || !reference || creatingAccount) return;
+    if (!intent || !reference || !walletSession || !getWalletSession() || creatingAccount) return;
     const requestedReference = reference;
     setCreatingAccount(true);
-    const account = await createVirtualAccount(intent.userAccountId, notificationApi);
-    if (requestedReference === currentReference.current && account) {
+    const account = await createVirtualAccount(walletSession.userAccountId, walletSession.token, notificationApi);
+    if (requestedReference === currentReference.current &&
+        currentWalletSession.current === walletSession && account) {
       setVirtualAccount(account);
       setAccountNotFound(false);
     }
@@ -247,7 +279,7 @@ export default function PaymentPage() {
     }
   };
   const handlePay = async () => {
-    if (!reference || !intent || submitting || needsRefresh) return;
+    if (!reference || !intent || !virtualAccount || !walletSession || !getWalletSession() || submitting || needsRefresh) return;
     if (parseUtcDate(intent.expiresAt).getTime() <= Date.now()) {
       notificationApi.warning({
         message: "Payment expired",
@@ -257,7 +289,7 @@ export default function PaymentPage() {
       return;
     }
     setSubmitting(true);
-    const transaction = await payWithVirtualAccount(reference, notificationApi);
+    const transaction = await payWithVirtualAccount(reference, virtualAccount.id, walletSession.token, notificationApi);
     if (transaction?.status === PaymentTransactionStatus.SUCCESSFUL) {
       notificationApi.success({
         message: "Payment completed",
@@ -277,46 +309,6 @@ export default function PaymentPage() {
       setNeedsRefresh(true);
     }
     setSubmitting(false);
-  };
-
-  const handleTopUp = async () => {
-    if (!intent || !virtualAccount || !reference || toppingUp) return;
-    if (parseUtcDate(intent.expiresAt).getTime() <= Date.now()) {
-      notificationApi.warning({
-        message: "Payment expired",
-        description: "Please request a new payment from the service.",
-      });
-      refresh();
-      return;
-    }
-    let request = pendingTopUp;
-    if (!request) {
-      if (topUpAmount === null || !Number.isFinite(topUpAmount) || topUpAmount < 0.01 || topUpAmount > 9999999999.99) {
-        notificationApi.warning({ message: "Enter a valid top-up amount" });
-        return;
-      }
-      request = {
-        amount: topUpAmount,
-        type: "TOP_UP",
-        reference: `simulated-top-up-${crypto.randomUUID()}`,
-        description: "Development-only simulated top-up; no funds collected",
-      };
-    }
-    const requestedReference = reference;
-    setPendingTopUp(request);
-    setToppingUp(true);
-    const account = await topUpVirtualAccount(intent.userAccountId, request, notificationApi);
-    if (requestedReference === currentReference.current && account) {
-      setVirtualAccount(account);
-      setPendingTopUp(null);
-      setTopUpAmount(null);
-      setTopUpOpen(false);
-      notificationApi.success({
-        message: "Simulated top-up completed",
-        description: "Your Tante Wallet was credited. No real money was collected.",
-      });
-    }
-    setToppingUp(false);
   };
 
   if (loading) {
@@ -350,7 +342,7 @@ export default function PaymentPage() {
   const refunded = intent.status === PaymentIntentStatus.REFUNDED;
   const payable = intent.status === PaymentIntentStatus.PENDING && !paid && !expired;
   const sameCurrency = virtualAccount?.currency === intent.currency;
-  const canPay = payable && virtualAccount?.active && sameCurrency &&
+  const canPay = !!walletSession && payable && virtualAccount?.active && sameCurrency &&
     virtualAccount.balance >= intent.amount && !needsRefresh;
   const displayStatus = refunded ? "Refunded" : paid ? "Paid" : expired ? "Expired" : formatLabel(intent.status);
 
@@ -396,7 +388,21 @@ export default function PaymentPage() {
                 <Card size="small" style={{ borderRadius: 10, borderColor: "#0F766E" }}>
                   <Space><WalletOutlined /><Text strong>Tante Wallet</Text></Space>
                   <div style={{ marginTop: 14 }}>
-                    {virtualAccount ? (
+                    {!walletSession ? (
+                      <Space direction="vertical" size="small" style={{ width: "100%" }}>
+                        {authError && <Alert type="warning" showIcon message={authError} />}
+                        <Text type="secondary">Sign in to use your Tante Wallet.</Text>
+                        <Button type="primary" onClick={() => {
+                          try {
+                            beginWalletSignIn();
+                          } catch (error) {
+                            setAuthError(error instanceof Error ? error.message : "Unable to start sign-in.");
+                          }
+                        }}>Sign in to Tante Wallet</Button>
+                      </Space>
+                    ) : walletLoading ? (
+                      <Spin tip="Loading Tante Wallet..." />
+                    ) : virtualAccount ? (
                       <Space direction="vertical" size="small" style={{ width: "100%" }}>
                         <Flex justify="space-between" align="center" wrap gap={8}>
                           <Text type="secondary">Available balance</Text>
@@ -407,20 +413,10 @@ export default function PaymentPage() {
                           <Alert type="warning" showIcon message="Tante Wallet currency does not match the payment currency" />
                         )}
                         {virtualAccount.active && sameCurrency && virtualAccount.balance < intent.amount && (
-                          <>
-                            <Alert type="warning" showIcon message="Insufficient wallet balance"
-                              description="Add funds to your Tante Wallet before paying." />
-                            <Button disabled={submitting || needsRefresh} onClick={() => {
-                              if (!pendingTopUp) {
-                                setTopUpAmount(Math.ceil((intent.amount - virtualAccount.balance) * 100) / 100);
-                              }
-                              setTopUpOpen(true);
-                            }}>
-                              Load funds
-                            </Button>
-                          </>
+                          <Alert type="warning" showIcon message="Insufficient wallet balance"
+                            description="Use a payment provider below or add funds before paying." />
                         )}
-                        <Button type="primary" loading={submitting} disabled={!canPay || toppingUp} onClick={handlePay}>
+                        <Button type="primary" loading={submitting} disabled={!canPay} onClick={handlePay}>
                           Pay {formatAmount(intent.amount, intent.currency)}
                         </Button>
                       </Space>
@@ -470,7 +466,7 @@ export default function PaymentPage() {
                         <Button
                           type="primary"
                           loading={airtelSubmitting}
-                          disabled={selectedProvider !== provider.provider || airtelSubmitting || Boolean(airtelTransactionId) || toppingUp}
+                          disabled={selectedProvider !== provider.provider || airtelSubmitting || Boolean(airtelTransactionId)}
                           onClick={() => void handleAirtelPay(provider.provider)}
                         >
                           Pay {formatAmount(intent.amount, intent.currency)} with Airtel Money
@@ -495,33 +491,8 @@ export default function PaymentPage() {
                   <Alert type="warning" showIcon message="Check payment status before trying again"
                     description="The payment result could not be confirmed. Refresh the status to see whether it was completed." />
                 )}
-                <Button icon={<ReloadOutlined />} disabled={submitting || creatingAccount || toppingUp} onClick={refresh}>Refresh payment details</Button>
+                <Button icon={<ReloadOutlined />} disabled={submitting || creatingAccount} onClick={refresh}>Refresh payment details</Button>
               </Space>
-              <Modal
-                title="Load funds"
-                open={topUpOpen}
-                onCancel={() => setTopUpOpen(false)}
-               // keyboard={!toppingUp}
-                footer={ [
-                  <Button key="cancel" disabled={toppingUp} onClick={() => setTopUpOpen(false)}>Cancel</Button>,
-                  <Button key="confirm" type="primary" loading={toppingUp} onClick={handleTopUp}>
-                    {pendingTopUp ? "Retry top-up" : "Top-up"}
-                  </Button>,
-                ]}
-              >
-                
-                  <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-                    
-                    <InputNumber id="top-up-amount" min={0.01} max={9999999999.99}
-                      precision={2} value={topUpAmount} disabled={toppingUp || !!pendingTopUp}
-                      onChange={setTopUpAmount} style={{ width: "100%" }} />
-                    {pendingTopUp && (
-                      <Alert type="warning" showIcon message="Top-up result not confirmed"
-                        description="A retry uses the same transaction reference. Check the balance before retrying." />
-                    )}
-                  </Space>
-               
-              </Modal>
             </Card>
           )}
         </Space>
