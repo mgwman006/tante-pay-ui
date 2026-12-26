@@ -19,6 +19,7 @@ import {
   PaymentIntentDetailsDTO,
   PaymentIntentStatus,
   PaymentProviderType,
+  PaymentTransactionDetailsDTO,
   PaymentTransactionStatus,
   VirtualAccountDetailsDTO,
 } from "../models/payment";
@@ -74,6 +75,19 @@ function isPaid(intent: PaymentIntentDetailsDTO) {
   return intent.status === PaymentIntentStatus.PAID || Boolean(intent.paidAt);
 }
 
+function latestTransaction(transactions: PaymentTransactionDetailsDTO[]) {
+  return transactions.reduce<PaymentTransactionDetailsDTO | null>((latest, transaction) => {
+    if (!latest) return transaction;
+    const time = parseUtcDate(transaction.initiatedAt).getTime();
+    const latestTime = parseUtcDate(latest.initiatedAt).getTime();
+    if (Number.isNaN(time)) return Number.isNaN(latestTime) && transaction.id > latest.id ? transaction : latest;
+    if (Number.isNaN(latestTime) || time > latestTime || (time === latestTime && transaction.id > latest.id)) {
+      return transaction;
+    }
+    return latest;
+  }, null);
+}
+
 export default function PaymentPage() {
   const { serviceReferenceNumber, reference: legacyReference } = useParams();
   const [searchParams] = useSearchParams();
@@ -100,6 +114,9 @@ export default function PaymentPage() {
   const [airtelPollCount, setAirtelPollCount] = useState(0);
   const [selectedProvider, setSelectedProvider] = useState<PaymentProviderType | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  const [sentTransaction, setSentTransaction] = useState<PaymentTransactionDetailsDTO | null>(null);
+  const [sentLookup, setSentLookup] = useState<"loading" | "loaded" | "error">("loading");
+  const [sentExpired, setSentExpired] = useState(false);
 
   const refresh = useCallback(() => setReloadCount((count) => count + 1), []);
 
@@ -108,6 +125,8 @@ export default function PaymentPage() {
     setIntent(null);
     setVirtualAccount(null);
     setAccountNotFound(false);
+    setSentTransaction(null);
+    setSentLookup("loading");
     setLoading(true);
 
     const load = async () => {
@@ -122,17 +141,16 @@ export default function PaymentPage() {
       if (loadedIntent && loadedIntent.status === PaymentIntentStatus.PENDING && !isPaid(loadedIntent)) {
         const transactions = await getPaymentTransactionsByIntent(loadedIntent.id, notificationApi);
         if (cancelled) return;
-        const unresolved = transactions.find((transaction) =>
+        const unresolved = transactions?.find((transaction) =>
           transaction.status === PaymentTransactionStatus.PENDING ||
           transaction.status === PaymentTransactionStatus.PROCESSING,
         );
-        if (unresolved) {
-          setAirtelTransactionId(unresolved.id);
-          setAirtelPollCount(0);
-        }
-
+        setAirtelTransactionId(unresolved?.id ?? null);
+        setAirtelPollCount(0);
+        setNeedsRefresh(transactions === null);
+      } else if (loadedIntent) {
+        setNeedsRefresh(false);
       }
-      if (loadedIntent) setNeedsRefresh(false);
       setLoading(false);
     };
 
@@ -141,6 +159,48 @@ export default function PaymentPage() {
       cancelled = true;
     };
   }, [reference, notificationApi, reloadCount]);
+
+  useEffect(() => {
+    if (!intent || intent.status !== PaymentIntentStatus.SENT) return;
+
+    let cancelled = false;
+    let timer: number | undefined;
+    const expiresAt = parseUtcDate(intent.expiresAt).getTime();
+
+    const check = async () => {
+      const transactions = await getPaymentTransactionsByIntent(intent.id);
+      if (cancelled) return;
+      const latest = transactions === null ? null : latestTransaction(transactions);
+      if (transactions === null) {
+        setSentLookup("error");
+      } else {
+        setSentTransaction(latest);
+        setSentLookup("loaded");
+      }
+
+      const remaining = expiresAt - Date.now();
+      setSentExpired(Number.isFinite(expiresAt) && remaining <= 0);
+      const unresolved = transactions === null || !latest ||
+        latest.status === PaymentTransactionStatus.PENDING ||
+        latest.status === PaymentTransactionStatus.PROCESSING;
+      if (unresolved && Number.isFinite(remaining) && remaining > 0) {
+        timer = window.setTimeout(() => {
+          if (expiresAt <= Date.now()) {
+            setSentExpired(true);
+          } else {
+            void check();
+          }
+        }, Math.min(4000, remaining));
+      }
+    };
+
+    setSentExpired(Number.isFinite(expiresAt) && expiresAt <= Date.now());
+    void check();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [intent]);
 
   useEffect(() => {
     setAirtelPhone("");
@@ -188,7 +248,7 @@ export default function PaymentPage() {
   }, [walletSession, intent, notificationApi, reloadCount]);
 
   useEffect(() => {
-    if (!airtelTransactionId) return;
+    if (!airtelTransactionId || !intent || intent.status !== PaymentIntentStatus.PENDING || isPaid(intent)) return;
 
     let cancelled = false;
     const poll = async () => {
@@ -229,7 +289,7 @@ export default function PaymentPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [airtelTransactionId, airtelPollCount, notificationApi, refresh]);
+  }, [airtelTransactionId, airtelPollCount, intent, notificationApi, refresh]);
 
   const handleCreateAccount = async () => {
     if (!intent || !reference || !walletSession || !getWalletSession() || creatingAccount) return;
@@ -245,7 +305,7 @@ export default function PaymentPage() {
   };
 
   const handleAirtelPay = async (provider: PaymentProviderType) => {
-    if (!intent || !reference || airtelSubmitting || airtelTransactionId) return;
+    if (!intent || !reference || submitting || airtelSubmitting || airtelTransactionId || needsRefresh) return;
 
     const normalizedPhone = airtelPhone.trim().replace(/\s|-|_/g, "");
     if (!/^255\d{9}$/.test(normalizedPhone) && !/^0\d{9}$/.test(normalizedPhone)) {
@@ -279,7 +339,7 @@ export default function PaymentPage() {
     }
   };
   const handlePay = async () => {
-    if (!reference || !intent || !virtualAccount || !walletSession || !getWalletSession() || submitting || needsRefresh) return;
+    if (!reference || !intent || !virtualAccount || !walletSession || !getWalletSession() || submitting || airtelSubmitting || needsRefresh || airtelTransactionId) return;
     if (parseUtcDate(intent.expiresAt).getTime() <= Date.now()) {
       notificationApi.warning({
         message: "Payment expired",
@@ -343,7 +403,7 @@ export default function PaymentPage() {
   const payable = intent.status === PaymentIntentStatus.PENDING && !paid && !expired;
   const sameCurrency = virtualAccount?.currency === intent.currency;
   const canPay = !!walletSession && payable && virtualAccount?.active && sameCurrency &&
-    virtualAccount.balance >= intent.amount && !needsRefresh;
+    virtualAccount.balance >= intent.amount && !needsRefresh && !airtelTransactionId && !airtelSubmitting;
   const displayStatus = refunded ? "Refunded" : paid ? "Paid" : expired ? "Expired" : formatLabel(intent.status);
 
   return (
@@ -370,7 +430,44 @@ export default function PaymentPage() {
             </Descriptions>
           </Card>
 
-          {!payable ? (
+          {intent.status === PaymentIntentStatus.SENT ? (
+            <Card title="Transaction status" style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
+              <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+                {sentLookup === "loading" && <Spin tip="Loading transaction status..." />}
+                {sentLookup === "error" && (
+                  <Alert type="warning" showIcon message="Unable to load transaction status"
+                    description="Automatic status checks will retry while the payment link remains active." />
+                )}
+                {sentLookup === "loaded" && !sentTransaction && (
+                  <Alert type="info" showIcon message="No transaction found"
+                    description="The payment was sent, but no transaction is available yet." />
+                )}
+                {sentTransaction && (
+                  <Descriptions column={1} size="small">
+                    <Descriptions.Item label="Status">
+                      <Tag>{formatLabel(sentTransaction.status)}</Tag>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Provider">{formatLabel(sentTransaction.provider)}</Descriptions.Item>
+                    <Descriptions.Item label="Transaction">
+                      {sentTransaction.externalTransactionId ?? sentTransaction.id}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Initiated at">{formatDateTime(sentTransaction.initiatedAt)}</Descriptions.Item>
+                    {sentTransaction.failureReason && (
+                      <Descriptions.Item label="Details">{sentTransaction.failureReason}</Descriptions.Item>
+                    )}
+                  </Descriptions>
+                )}
+                {sentExpired && (
+                  <Alert type="info" showIcon message="Payment link expired"
+                    description="Automatic status updates have stopped. Expiration does not determine the transaction outcome." />
+                )}
+                {Number.isNaN(parseUtcDate(intent.expiresAt).getTime()) && (
+                  <Alert type="warning" showIcon message="Payment expiry is unavailable"
+                    description="Automatic status updates cannot continue without a valid payment expiry." />
+                )}
+              </Space>
+            </Card>
+          ) : !payable ? (
             <Card style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
               <Result
                 status={refunded ? "info" : paid ? "success" : "warning"}
@@ -460,13 +557,13 @@ export default function PaymentPage() {
                           aria-label="Airtel Money phone number"
                           placeholder="Airtel Money number"
                           value={airtelPhone}
-                          disabled={airtelSubmitting || Boolean(airtelTransactionId)}
+                          disabled={submitting || airtelSubmitting || Boolean(airtelTransactionId) || needsRefresh}
                           onChange={(event) => setAirtelPhone(event.target.value)}
                         />
                         <Button
                           type="primary"
                           loading={airtelSubmitting}
-                          disabled={selectedProvider !== provider.provider || airtelSubmitting || Boolean(airtelTransactionId)}
+                          disabled={selectedProvider !== provider.provider || submitting || airtelSubmitting || Boolean(airtelTransactionId) || needsRefresh}
                           onClick={() => void handleAirtelPay(provider.provider)}
                         >
                           Pay {formatAmount(intent.amount, intent.currency)} with Airtel Money
