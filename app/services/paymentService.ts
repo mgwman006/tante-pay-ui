@@ -63,13 +63,13 @@ export const getAirtelPaymentTransaction = async (
 
 export const getPaymentTransactionsByIntent = async (
   paymentIntentId: number,
-  notificationApi: NotificationInstance,
-): Promise<PaymentTransactionDetailsDTO[]> => {
+  notificationApi?: NotificationInstance,
+): Promise<PaymentTransactionDetailsDTO[] | null> => {
   try {
     return await paymentApi.getPaymentTransactionsByIntent(paymentIntentId);
   } catch (error) {
-    notifyError(notificationApi, error, "Unable to recover payment status");
-    return [];
+    if (notificationApi) notifyError(notificationApi, error, "Unable to recover payment status");
+    return null;
   }
 };
 
